@@ -19,7 +19,6 @@ app.config["SECRET_KEY"] = "change-this-later"
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 socketio = SocketIO(app, cors_allowed_origins="*")
 
-with app.app_context():
 
 ALLOWED = {"png", "jpg", "jpeg", "gif", "webp"}
 
@@ -559,5 +558,4 @@ def on_dm_send(data):
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5001, debug=True, allow_unsafe_werkzeug=True)
 
-with app.app_context():
     init_db()
