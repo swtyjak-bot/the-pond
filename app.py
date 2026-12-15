@@ -1,0 +1,559 @@
+import os
+import sqlite3
+import uuid
+from datetime import datetime
+
+from flask import Flask, render_template, request, jsonify, url_for, send_from_directory
+from flask_socketio import SocketIO, emit, join_room
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", BASE)
+os.makedirs(DATA_DIR, exist_ok=True)
+DB = os.path.join(DATA_DIR, "pond.db")
+UPLOADS = os.path.join(DATA_DIR, "uploads")
+os.makedirs(UPLOADS, exist_ok=True)
+os.makedirs(UPLOADS, exist_ok=True)
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = "change-this-later"
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+socketio = SocketIO(app, cors_allowed_origins="*")
+
+ALLOWED = {"png", "jpg", "jpeg", "gif", "webp"}
+
+
+# ---------- database ----------
+
+def db():
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS servers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS channels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                server_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                FOREIGN KEY (server_id) REFERENCES servers(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id INTEGER NOT NULL,
+                user TEXT NOT NULL,
+                username TEXT,
+                avatar TEXT,
+                body TEXT NOT NULL,
+                ts TEXT NOT NULL,
+                FOREIGN KEY (channel_id) REFERENCES channels(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS profiles (
+                username TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                avatar TEXT,
+                updated TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS friendships (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                requester TEXT NOT NULL,
+                addressee TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created TEXT NOT NULL,
+                UNIQUE(requester, addressee)
+            );
+
+            CREATE TABLE IF NOT EXISTS blocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                blocker TEXT NOT NULL,
+                blocked TEXT NOT NULL,
+                created TEXT NOT NULL,
+                UNIQUE(blocker, blocked)
+            );
+
+            CREATE TABLE IF NOT EXISTS dms (
+                dm_id TEXT PRIMARY KEY,
+                a TEXT NOT NULL,
+                b TEXT NOT NULL,
+                updated TEXT
+            );
+        """)
+
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(messages)")]
+        if "username" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN username TEXT")
+        if "avatar" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN avatar TEXT")
+        if "dm_id" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN dm_id TEXT")
+
+        if conn.execute("SELECT COUNT(*) FROM servers").fetchone()[0] == 0:
+            conn.execute("INSERT INTO servers (name) VALUES ('The Pond')")
+            for name in ("general", "random", "lounge"):
+                conn.execute(
+                    "INSERT INTO channels (server_id, name) VALUES (1, ?)", (name,)
+                )
+
+
+def channel_exists(channel_id):
+    with db() as conn:
+        return conn.execute(
+            "SELECT 1 FROM channels WHERE id = ?", (channel_id,)
+        ).fetchone() is not None
+
+
+def history(channel_id, viewer, limit=50):
+    blocked = blocked_usernames(viewer)
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT user, username, avatar, body, ts FROM messages "
+            "WHERE channel_id = ? ORDER BY id DESC LIMIT ?",
+            (channel_id, limit),
+        ).fetchall()
+    out = []
+    for r in reversed(rows):
+        d = dict(r)
+        if d["username"] in blocked:
+            continue
+        out.append(d)
+    return out
+
+
+def get_profile(username):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT * FROM profiles WHERE username = ?", (username,)
+        ).fetchone()
+    if row:
+        return dict(row)
+    return {"username": username, "display_name": username, "avatar": None}
+
+
+def blocked_usernames(viewer):
+    """Everyone the viewer blocked, plus everyone who blocked the viewer."""
+    if not viewer:
+        return set()
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT blocker, blocked FROM blocks WHERE blocker = ? OR blocked = ?",
+            (viewer, viewer),
+        ).fetchall()
+    out = set()
+    for r in rows:
+        out.add(r["blocked"] if r["blocker"] == viewer else r["blocker"])
+    return out
+
+
+def friend_state(a, b):
+    """none | friends | outgoing | incoming | blocked"""
+    if a == b:
+        return "self"
+    with db() as conn:
+        if conn.execute(
+            "SELECT 1 FROM blocks WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?)",
+            (a, b, b, a),
+        ).fetchone():
+            return "blocked"
+        row = conn.execute(
+            "SELECT requester, addressee, status FROM friendships "
+            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            (a, b, b, a),
+        ).fetchone()
+    if not row:
+        return "none"
+    if row["status"] == "accepted":
+        return "friends"
+    return "outgoing" if row["requester"] == a else "incoming"
+
+
+# ---------- routes ----------
+
+@app.route("/")
+def index():
+    with db() as conn:
+        servers = [dict(r) for r in conn.execute("SELECT * FROM servers")]
+        channels = [dict(r) for r in conn.execute("SELECT * FROM channels")]
+    return render_template("index.html", servers=servers, channels=channels)
+
+
+@app.route("/api/profile/<username>")
+def api_profile(username):
+    viewer = request.args.get("viewer", "")
+    p = get_profile(username)
+    p["relation"] = friend_state(viewer, username) if viewer else "none"
+    return jsonify(p)
+
+
+@app.route("/api/profile", methods=["POST"])
+def api_save_profile():
+    data = request.get_json(silent=True) or {}
+    old = (data.get("old_username") or "").strip()[:24]
+    username = (data.get("username") or "").strip()[:24]
+    display = (data.get("display_name") or "").strip()[:32]
+
+    if not username or not display:
+        return jsonify({"error": "Username and display name are required."}), 400
+    if not username.replace("_", "").replace(".", "").isalnum():
+        return jsonify({"error": "Username: letters, numbers, _ and . only."}), 400
+
+    with db() as conn:
+        taken = conn.execute(
+            "SELECT 1 FROM profiles WHERE username = ? AND username != ?",
+            (username, old),
+        ).fetchone()
+        if taken:
+            return jsonify({"error": "That username is taken."}), 409
+
+        avatar = None
+        if old:
+            row = conn.execute(
+                "SELECT avatar FROM profiles WHERE username = ?", (old,)
+            ).fetchone()
+            if row:
+                avatar = row["avatar"]
+
+        conn.execute(
+            "INSERT INTO profiles (username, display_name, avatar, updated) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(username) DO UPDATE SET "
+            "display_name = excluded.display_name, updated = excluded.updated",
+            (username, display, avatar, datetime.now().isoformat()),
+        )
+        if old and old != username:
+            conn.execute("DELETE FROM profiles WHERE username = ?", (old,))
+            conn.execute(
+                "UPDATE friendships SET requester = ? WHERE requester = ?", (username, old)
+            )
+            conn.execute(
+                "UPDATE friendships SET addressee = ? WHERE addressee = ?", (username, old)
+            )
+            conn.execute("UPDATE blocks SET blocker = ? WHERE blocker = ?", (username, old))
+            conn.execute("UPDATE blocks SET blocked = ? WHERE blocked = ?", (username, old))
+
+    return jsonify(get_profile(username))
+
+
+@app.route("/api/avatar", methods=["POST"])
+def api_avatar():
+    username = (request.form.get("username") or "").strip()[:24]
+    file = request.files.get("avatar")
+    if not username:
+        return jsonify({"error": "Set a username first."}), 400
+    if not file or "." not in file.filename:
+        return jsonify({"error": "No image picked."}), 400
+
+    ext = file.filename.rsplit(".", 1)[1].lower()
+    if ext not in ALLOWED:
+        return jsonify({"error": "Use png, jpg, gif or webp."}), 400
+
+    name = f"{uuid.uuid4().hex}.{ext}"
+    file.save(os.path.join(UPLOADS, name))
+    path = url_for("static", filename=f"uploads/{name}")
+
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO profiles (username, display_name, avatar, updated) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(username) DO UPDATE SET avatar = excluded.avatar",
+            (username, username, path, datetime.now().isoformat()),
+        )
+
+    return jsonify({"avatar": path})
+
+
+# ---------- friends ----------
+
+
+
+@app.route("/uploads/<path:name>")
+def serve_upload(name):
+    return send_from_directory(UPLOADS, name)
+
+
+@app.route("/api/gif", methods=["POST"])
+def api_gif():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "No file."}), 400
+    ext = f.filename.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED:
+        return jsonify({"error": "Use png, jpg, gif or webp."}), 400
+    name = uuid.uuid4().hex + "." + ext
+    dest = os.path.join(UPLOADS, name)
+    f.save(dest)
+    return jsonify({"url": "/uploads/" + name})
+
+
+@app.route("/api/friends/<username>")
+def api_friends(username):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT requester, addressee, status FROM friendships "
+            "WHERE requester = ? OR addressee = ?",
+            (username, username),
+        ).fetchall()
+        blocked_rows = conn.execute(
+            "SELECT blocked FROM blocks WHERE blocker = ?", (username,)
+        ).fetchall()
+
+    friends, incoming, outgoing = [], [], []
+    for r in rows:
+        other = r["addressee"] if r["requester"] == username else r["requester"]
+        entry = get_profile(other)
+        if r["status"] == "accepted":
+            friends.append(entry)
+        elif r["requester"] == username:
+            outgoing.append(entry)
+        else:
+            incoming.append(entry)
+
+    blocked = [get_profile(r["blocked"]) for r in blocked_rows]
+    return jsonify(
+        {"friends": friends, "incoming": incoming, "outgoing": outgoing, "blocked": blocked}
+    )
+
+
+@app.route("/api/friends/request", methods=["POST"])
+def api_friend_request():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    if not me or not them or me == them:
+        return jsonify({"error": "Bad request."}), 400
+
+    state = friend_state(me, them)
+    if state == "blocked":
+        return jsonify({"error": "You can't do that."}), 403
+    if state == "friends":
+        return jsonify({"error": "Already friends."}), 409
+    if state == "outgoing":
+        return jsonify({"error": "Request already sent."}), 409
+    if state == "incoming":
+        with db() as conn:
+            conn.execute(
+                "UPDATE friendships SET status = 'accepted' "
+                "WHERE requester = ? AND addressee = ?",
+                (them, me),
+            )
+        return jsonify({"ok": True, "relation": "friends"})
+
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO friendships (requester, addressee, status, created) "
+            "VALUES (?, ?, 'pending', ?)",
+            (me, them, datetime.now().isoformat()),
+        )
+    return jsonify({"ok": True, "relation": "outgoing"})
+
+
+@app.route("/api/friends/accept", methods=["POST"])
+def api_friend_accept():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    with db() as conn:
+        cur = conn.execute(
+            "UPDATE friendships SET status = 'accepted' "
+            "WHERE requester = ? AND addressee = ? AND status = 'pending'",
+            (them, me),
+        )
+    if cur.rowcount == 0:
+        return jsonify({"error": "No such request."}), 404
+    return jsonify({"ok": True, "relation": "friends"})
+
+
+@app.route("/api/friends/decline", methods=["POST"])
+def api_friend_decline():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    with db() as conn:
+        conn.execute(
+            "DELETE FROM friendships WHERE requester = ? AND addressee = ? AND status = 'pending'",
+            (them, me),
+        )
+    return jsonify({"ok": True, "relation": "none"})
+
+
+@app.route("/api/friends/remove", methods=["POST"])
+def api_friend_remove():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    with db() as conn:
+        conn.execute(
+            "DELETE FROM friendships "
+            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            (me, them, them, me),
+        )
+    return jsonify({"ok": True, "relation": "none"})
+
+
+# ---------- blocks ----------
+
+@app.route("/api/block", methods=["POST"])
+def api_block():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    if not me or not them or me == them:
+        return jsonify({"error": "Bad request."}), 400
+
+    with db() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO blocks (blocker, blocked, created) VALUES (?, ?, ?)",
+            (me, them, datetime.now().isoformat()),
+        )
+        conn.execute(
+            "DELETE FROM friendships "
+            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            (me, them, them, me),
+        )
+    return jsonify({"ok": True, "relation": "blocked"})
+
+
+@app.route("/api/unblock", methods=["POST"])
+def api_unblock():
+    data = request.get_json(silent=True) or {}
+    me = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    with db() as conn:
+        conn.execute(
+            "DELETE FROM blocks WHERE blocker = ? AND blocked = ?", (me, them)
+        )
+    return jsonify({"ok": True, "relation": "none"})
+
+
+# ---------- socket events ----------
+
+@socketio.on("join")
+def on_join(data):
+    channel_id = int(data["channel_id"])
+    viewer = (data.get("viewer") or "").strip()
+    if not channel_exists(channel_id):
+        return
+    join_room(f"ch{channel_id}")
+    emit("history", {"channel_id": channel_id, "messages": history(channel_id, viewer)})
+
+
+@socketio.on("send")
+def on_send(data):
+    channel_id = int(data["channel_id"])
+    username = (data.get("username") or "anon").strip()[:24] or "anon"
+    body = (data.get("body") or "").strip()
+    if not body or len(body) > 2000 or not channel_exists(channel_id):
+        return
+
+    profile = get_profile(username)
+    display = profile["display_name"] or username
+    avatar = profile["avatar"]
+    ts = datetime.now().strftime("%H:%M")
+
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO messages (channel_id, user, username, avatar, body, ts) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (channel_id, display, username, avatar, body, ts),
+        )
+
+    payload = {
+        "channel_id": channel_id,
+        "user": display,
+        "username": username,
+        "avatar": avatar,
+        "body": body,
+        "ts": ts,
+    }
+    emit("message", payload, to=f"ch{channel_id}")
+
+
+@app.route("/api/dm/list/<username>")
+def api_dm_list(username):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT dm_id, a, b, updated FROM dms WHERE a = ? OR b = ? ORDER BY updated DESC",
+            (username, username),
+        ).fetchall()
+    out = []
+    for r in rows:
+        other = r["b"] if r["a"] == username else r["a"]
+        p = get_profile(other)
+        out.append({
+            "dm_id": r["dm_id"],
+            "username": p["username"],
+            "display_name": p["display_name"],
+            "avatar": p["avatar"],
+        })
+    return jsonify(out)
+
+
+@app.route("/api/dm/open", methods=["POST"])
+def api_dm_open():
+    data = request.get_json() or {}
+    me_u = (data.get("me") or "").strip()
+    them = (data.get("them") or "").strip()
+    if not me_u or not them or me_u == them:
+        return jsonify({"error": "Bad request."}), 400
+    a, b = sorted([me_u, them])
+    dm_id = f"{a}__{b}"
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO dms (dm_id, a, b, updated) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(dm_id) DO UPDATE SET updated = excluded.updated",
+            (dm_id, a, b, datetime.now().isoformat()),
+        )
+    return jsonify({"dm_id": dm_id, "them": them})
+
+
+@socketio.on("dm_join")
+def on_dm_join(data):
+    dm_id = data.get("dm_id")
+    viewer = data.get("viewer")
+    if not dm_id:
+        return
+    join_room("dm" + dm_id)
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT user, username, avatar, body, ts FROM messages "
+            "WHERE channel_id = -1 AND dm_id = ? ORDER BY id ASC LIMIT 100",
+            (dm_id,),
+        ).fetchall()
+    emit("dm_history", {"dm_id": dm_id, "messages": [dict(r) for r in rows]}, to="dm" + dm_id)
+
+
+@socketio.on("dm_send")
+def on_dm_send(data):
+    dm_id = data.get("dm_id")
+    username = data.get("username")
+    body = (data.get("body") or "").strip()[:2000]
+    if not dm_id or not username or not body:
+        return
+    profile = get_profile(username)
+    display = profile["display_name"] or username
+    avatar = profile["avatar"]
+    ts = datetime.now().strftime("%H:%M")
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO messages (channel_id, user, username, avatar, body, ts, dm_id) "
+            "VALUES (-1, ?, ?, ?, ?, ?, ?)",
+            (display, username, avatar, body, ts, dm_id),
+        )
+        conn.execute("UPDATE dms SET updated = ? WHERE dm_id = ?", (datetime.now().isoformat(), dm_id))
+    emit("dm_message", {
+        "dm_id": dm_id, "user": display, "username": username,
+        "avatar": avatar, "body": body, "ts": ts,
+    }, to="dm" + dm_id)
+
+
+if __name__ == "__main__":
+    init_db()
+    socketio.run(app, host="0.0.0.0", port=5001, debug=True, allow_unsafe_werkzeug=True)

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+pond.db
+uploads/
+.DS_Store

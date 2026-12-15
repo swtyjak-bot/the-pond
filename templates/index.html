@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="pond">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1512">
+  <title>The Pond</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div id="app">
+
+    <nav id="servers">
+      {% for s in servers %}
+        <div class="server-icon" title="{{ s.name }}">{{ s.name[0] }}</div>
+      {% endfor %}
+    </nav>
+
+    <aside id="dms">
+      <div class="dm-head">Direct Messages</div>
+      <div id="dm-list"></div>
+    </aside>
+
+    <aside id="channels">
+      <h1 class="brand">The Pond</h1>
+      <div class="channel-group">
+        <span class="group-label">Text Channels</span>
+        {% for c in channels %}
+          <button class="channel" data-id="{{ c.id }}" data-name="{{ c.name }}">
+            <span class="hash">#</span>{{ c.name }}
+          </button>
+        {% endfor %}
+      </div>
+      <div class="me">
+        <div class="avatar" id="me-avatar">?</div>
+        <div class="me-text">
+          <div class="me-name" id="me-name">not set</div>
+          <div class="me-handle" id="me-handle"></div>
+        </div>
+        <button id="bell-btn" title="Friends" aria-label="Friends">🔔<span id="bell-badge" class="badge">0</span></button>
+        <button id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
+      </div>
+    </aside>
+
+    <div id="scrim"></div>
+
+    <main id="chat">
+      <header id="chat-header">
+        <button id="menu-btn" aria-label="Channels">☰</button>
+        <span class="hash">#</span><span id="channel-name">pick a channel</span>
+      </header>
+      <div id="messages"></div>
+      <form id="composer">
+        <button type="button" id="img-btn" title="Send image">+</button>
+        <input type="file" id="img-file" accept="image/*" hidden>
+
+        <input id="input" type="text" placeholder="Message #general" autocomplete="off" maxlength="2000" disabled>
+        <button type="submit" id="send" disabled>Send</button>
+      </form>
+    </main>
+
+  </div>
+
+  <!-- profile card -->
+  <div id="profile-card" class="modal">
+    <div class="modal-card">
+      <div class="profile-card-head">
+        <div class="avatar avatar-xl" id="pc-avatar">?</div>
+        <div class="profile-card-id">
+          <div class="pc-name" id="pc-name">—</div>
+          <div class="pc-handle" id="pc-handle"></div>
+        </div>
+        <button class="modal-close" data-close="profile-card">&times;</button>
+      </div>
+      <div class="profile-card-body">
+        <div id="pc-relation" class="pc-relation"></div>
+        <div class="pc-actions" id="pc-actions"></div>
+        <div id="pc-msg" class="profile-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- friends -->
+  <div id="friends-panel" class="modal">
+    <div class="modal-card">
+      <div class="settings-head">
+        <span>Friends</span>
+        <button class="modal-close" data-close="friends-panel">&times;</button>
+      </div>
+      <div class="settings-body">
+        <span class="settings-label">Requests</span>
+        <div class="friends-list" id="incoming-list"></div>
+
+        <span class="settings-label" style="margin-top:20px;">Your friends</span>
+        <div class="friends-list" id="friends-list"></div>
+
+        <span class="settings-label" style="margin-top:20px;">Sent</span>
+        <div class="friends-list" id="outgoing-list"></div>
+
+        <span class="settings-label" style="margin-top:20px;">Blocked</span>
+        <div class="friends-list" id="blocked-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- settings -->
+  <div id="settings" class="modal">
+    <div class="modal-card">
+      <div class="settings-head">
+        <span>Settings</span>
+        <button class="modal-close" data-close="settings">&times;</button>
+      </div>
+      <div class="settings-body">
+        <span class="settings-label">Profile</span>
+
+        <div class="profile-row">
+          <div class="avatar avatar-lg" id="settings-avatar">?</div>
+          <div class="profile-fields">
+            <label class="field">
+              <span>Display name</span>
+              <input id="in-display" type="text" maxlength="32" placeholder="Brian Coleman">
+            </label>
+            <label class="field">
+              <span>Username</span>
+              <input id="in-username" type="text" maxlength="24" placeholder="brian_c">
+            </label>
+          </div>
+        </div>
+
+        <div class="profile-actions">
+          <label class="btn-file">
+            Change picture
+            <input id="in-avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+          </label>
+          <button id="save-profile" class="btn-primary">Save</button>
+        </div>
+        <div id="profile-msg" class="profile-msg"></div>
+
+        <span class="settings-label" style="margin-top:22px;">Display color</span>
+        <div class="theme-row">
+          <button class="theme-opt" data-theme="pond">
+            <span class="swatch swatch-pond"></span>Pond
+          </button>
+          <button class="theme-opt" data-theme="dark">
+            <span class="swatch swatch-dark"></span>Dark
+          </button>
+          <button class="theme-opt" data-theme="light">
+            <span class="swatch swatch-light"></span>Light
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
