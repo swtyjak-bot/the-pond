@@ -332,10 +332,12 @@ async function loadFriends() {
   const res = await fetch(`/api/friends/${encodeURIComponent(me.username)}`);
   const data = await res.json();
 
-  const badge = $("bell-badge");
+  const badges = ["bell-badge", "bell-badge-2"].map((id) => $(id)).filter(Boolean);
   const n = data.incoming.length;
-  badge.textContent = n;
-  badge.classList.toggle("show", n > 0);
+  badges.forEach((b) => {
+    b.textContent = n;
+    b.classList.toggle("show", n > 0);
+  });
 
   fillList("incoming-list", data.incoming, "No pending requests.", (p) => [
     { label: "Accept", cls: "ok", fn: () => friendAct("/api/friends/accept", p.username) },
@@ -366,10 +368,13 @@ async function friendAct(endpoint, them) {
   if (currentChannel) socket.emit("join", { channel_id: currentChannel, viewer: me.username });
 }
 
-$("bell-btn").onclick = () => {
-  loadFriends();
-  openModal("friends-panel");
-};
+["bell-btn", "bell-btn-2"].forEach((id) => {
+  const b = $(id);
+  if (b) b.onclick = () => {
+    loadFriends();
+    openModal("friends-panel");
+  };
+});
 
 /* ---------- settings ---------- */
 
@@ -393,7 +398,7 @@ function openSettings() {
   openModal("settings");
 }
 
-$("settings-btn").onclick = openSettings;
+["settings-btn", "settings-btn-2"].forEach((id) => { const b = $(id); if (b) b.onclick = openSettings; });
 
 document.querySelectorAll(".theme-opt").forEach((b) => {
   b.onclick = () => setTheme(b.dataset.theme);

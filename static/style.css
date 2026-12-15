@@ -150,6 +150,7 @@ body {
   padding: 8px 10px;
   background: var(--bg-rail);
   border-top: 1px solid var(--line);
+  margin-top: auto;
   flex: none;
 }
 
