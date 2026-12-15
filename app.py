@@ -122,7 +122,7 @@ def history(channel_id, viewer, limit=50):
     blocked = blocked_usernames(viewer)
     with db() as conn:
         rows = conn.execute(
-            "SELECT user, username, avatar, body, ts FROM messages "
+            "SELECT user, username, body, ts FROM messages "
             "WHERE channel_id = ? ORDER BY id DESC LIMIT ?",
             (channel_id, limit),
         ).fetchall()
@@ -131,6 +131,10 @@ def history(channel_id, viewer, limit=50):
         d = dict(r)
         if d["username"] in blocked:
             continue
+        # always use the current profile avatar so updates apply to old messages
+        p = get_profile(d["username"] or "")
+        d["avatar"] = p.get("avatar")
+        d["user"] = p.get("display_name") or d["user"]
         out.append(d)
     return out
 
@@ -534,11 +538,18 @@ def on_dm_join(data):
     join_room("dm" + dm_id)
     with db() as conn:
         rows = conn.execute(
-            "SELECT user, username, avatar, body, ts FROM messages "
+            "SELECT user, username, body, ts FROM messages "
             "WHERE channel_id = -1 AND dm_id = ? ORDER BY id ASC LIMIT 100",
             (dm_id,),
         ).fetchall()
-    emit("dm_history", {"dm_id": dm_id, "messages": [dict(r) for r in rows]}, to="dm" + dm_id)
+    msgs = []
+    for r in rows:
+        d = dict(r)
+        p = get_profile(d["username"] or "")
+        d["avatar"] = p.get("avatar")
+        d["user"] = p.get("display_name") or d["user"]
+        msgs.append(d)
+    emit("dm_history", {"dm_id": dm_id, "messages": msgs}, to="dm" + dm_id)
 
 
 @socketio.on("dm_send")
