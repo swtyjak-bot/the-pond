@@ -684,7 +684,7 @@ def on_dm_send(data):
 def seed_users():
     """Recreate accounts on every cold start (Render free tier wipes the DB)."""
     seeds = [
-        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "yourpasswordhere"),
+        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "Bluesky09!"),
     ]
     with db() as conn:
         for email, username, display, pw in seeds:
