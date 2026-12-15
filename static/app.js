@@ -53,9 +53,15 @@ document.querySelectorAll(".modal").forEach((m) => {
 
 function paintMe() {
   const label = me.display_name || me.username || "anon";
-  meName.textContent = label;
-  meHandle.textContent = me.username ? "@" + me.username : "";
-  paintAvatar(meAvatar, me.avatar, label);
+  const handle = me.username ? "@" + me.username : "";
+  ["", "-2"].forEach((sfx) => {
+    const nm = $("me-name" + sfx);
+    const hd = $("me-handle" + sfx);
+    const av = $("me-avatar" + sfx);
+    if (nm) nm.textContent = label;
+    if (hd) hd.textContent = handle;
+    if (av) paintAvatar(av, me.avatar, label);
+  });
   paintAvatar($("settings-avatar"), me.avatar, label);
   $("in-display").value = me.display_name || "";
   $("in-username").value = me.username || "";
