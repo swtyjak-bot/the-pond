@@ -146,50 +146,90 @@
   </div>
 
   <!-- settings -->
-  <div id="settings" class="modal">
-    <div class="modal-card">
-      <div class="settings-head">
-        <span>Settings</span>
-        <button class="modal-close" data-close="settings">&times;</button>
-      </div>
-      <div class="settings-body">
-        <span class="settings-label">Profile</span>
+  <div id="settings" class="settings-overlay">
+    <div class="settings-shell">
+      <nav class="settings-nav">
+        <div class="snav-group">
+          <div class="snav-label">User Settings</div>
+          <button class="snav-item active" data-spane="account">My Account</button>
+          <button class="snav-item" data-spane="profile">Profiles</button>
+        </div>
+        <div class="snav-group">
+          <div class="snav-label">App Settings</div>
+          <button class="snav-item" data-spane="appearance">Appearance</button>
+        </div>
+        <div class="snav-group">
+          <button class="snav-item snav-logout" id="logout-btn">Log Out</button>
+        </div>
+      </nav>
+      <div class="settings-main">
+        <button class="settings-esc" data-close="settings" title="Close">✕<span>ESC</span></button>
 
-        <div class="profile-row">
-          <div class="avatar avatar-lg" id="settings-avatar">?</div>
-          <div class="profile-fields">
+        <section class="settings-pane active" id="spane-account">
+          <h2 class="settings-h2">My Account</h2>
+          <div class="account-card">
+            <div class="account-banner"></div>
+            <div class="account-body">
+              <div class="avatar avatar-xl" id="settings-avatar">?</div>
+              <div class="account-names">
+                <div class="account-display" id="settings-display-label">—</div>
+                <div class="account-handle" id="settings-handle-label">@—</div>
+              </div>
+              <label class="btn-file btn-file-sm">
+                Edit User Profile
+                <input id="in-avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+              </label>
+            </div>
+            <div class="account-fields">
+              <div class="account-field">
+                <span class="af-label">Display Name</span>
+                <span class="af-value" id="af-display">—</span>
+                <button type="button" class="af-edit" data-jump="profile">Edit</button>
+              </div>
+              <div class="account-field">
+                <span class="af-label">Username</span>
+                <span class="af-value" id="af-username">—</span>
+                <button type="button" class="af-edit" data-jump="profile">Edit</button>
+              </div>
+            </div>
+          </div>
+          <div id="profile-msg" class="profile-msg"></div>
+        </section>
+
+        <section class="settings-pane" id="spane-profile">
+          <h2 class="settings-h2">Profiles</h2>
+          <p class="settings-desc">How you appear to others in The Pond.</p>
+          <div class="profile-fields stack">
             <label class="field">
               <span>Display name</span>
-              <input id="in-display" type="text" maxlength="32" placeholder="Brian Coleman">
+              <input id="in-display" type="text" maxlength="32" placeholder="Display name">
             </label>
             <label class="field">
               <span>Username</span>
-              <input id="in-username" type="text" maxlength="24" placeholder="brian_c">
+              <input id="in-username" type="text" maxlength="24" placeholder="username">
             </label>
           </div>
-        </div>
+          <div class="profile-actions" style="margin-top:16px;">
+            <button id="save-profile" class="btn-primary">Save Changes</button>
+          </div>
+        </section>
 
-        <div class="profile-actions">
-          <label class="btn-file">
-            Change picture
-            <input id="in-avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
-          </label>
-          <button id="save-profile" class="btn-primary">Save</button>
-        </div>
-        <div id="profile-msg" class="profile-msg"></div>
-
-        <span class="settings-label" style="margin-top:22px;">Display color</span>
-        <div class="theme-row">
-          <button class="theme-opt" data-theme="pond">
-            <span class="swatch swatch-pond"></span>Pond
-          </button>
-          <button class="theme-opt" data-theme="dark">
-            <span class="swatch swatch-dark"></span>Dark
-          </button>
-          <button class="theme-opt" data-theme="light">
-            <span class="swatch swatch-light"></span>Light
-          </button>
-        </div>
+        <section class="settings-pane" id="spane-appearance">
+          <h2 class="settings-h2">Appearance</h2>
+          <p class="settings-desc">Theme for The Pond.</p>
+          <span class="settings-label">Color theme</span>
+          <div class="theme-row">
+            <button class="theme-opt" data-theme="pond">
+              <span class="swatch swatch-pond"></span>Pond
+            </button>
+            <button class="theme-opt" data-theme="dark">
+              <span class="swatch swatch-dark"></span>Dark
+            </button>
+            <button class="theme-opt" data-theme="light">
+              <span class="swatch swatch-light"></span>Light
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   </div>

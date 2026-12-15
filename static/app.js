@@ -440,7 +440,33 @@ function openSettings() {
   paintMe();
   paintThemeButtons();
   say($("profile-msg"), "");
-  openModal("settings");
+  const label = me.display_name || me.username || "anon";
+  const handle = me.username ? "@" + me.username : "";
+  const dl = $("settings-display-label"); if (dl) dl.textContent = label;
+  const hl = $("settings-handle-label"); if (hl) hl.textContent = handle;
+  const ad = $("af-display"); if (ad) ad.textContent = label;
+  const au = $("af-username"); if (au) au.textContent = me.username || "—";
+  document.querySelectorAll(".snav-item[data-spane]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.spane === "account");
+  });
+  document.querySelectorAll(".settings-pane").forEach((p) => p.classList.remove("active"));
+  const acc = $("spane-account"); if (acc) acc.classList.add("active");
+  const el = $("settings");
+  if (el) el.classList.add("show");
+}
+
+function closeSettings() {
+  const el = $("settings");
+  if (el) el.classList.remove("show");
+}
+
+function showSettingsPane(name) {
+  document.querySelectorAll(".snav-item[data-spane]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.spane === name);
+  });
+  document.querySelectorAll(".settings-pane").forEach((p) => p.classList.remove("active"));
+  const pane = $("spane-" + name);
+  if (pane) pane.classList.add("active");
 }
 
 ["settings-btn", "settings-btn-2"].forEach((id) => { const b = $(id); if (b) b.onclick = openSettings; });
@@ -712,6 +738,23 @@ if (dmSearchInput) {
     dmSearchInput.value = "";
   };
 }
+
+
+/* ---------- settings nav ---------- */
+document.querySelectorAll(".snav-item[data-spane]").forEach((b) => {
+  b.onclick = () => showSettingsPane(b.dataset.spane);
+});
+document.querySelectorAll("[data-close=settings]").forEach((b) => {
+  b.onclick = () => closeSettings();
+});
+document.querySelectorAll(".af-edit[data-jump]").forEach((b) => {
+  b.onclick = () => showSettingsPane(b.dataset.jump);
+});
+const logoutBtn = $("logout-btn");
+if (logoutBtn) logoutBtn.onclick = () => { window.location.href = "/logout"; };
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSettings();
+});
 
 /* ---------- boot ---------- */
 
