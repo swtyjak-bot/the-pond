@@ -652,41 +652,6 @@ if (headerEl && !document.getElementById("mobile-menu")) {
 }
 
 
-/* ---------- friends row + DM search/add ---------- */
-
-const friendsRow = $("friends-row");
-if (friendsRow) {
-  friendsRow.onclick = () => {
-    loadFriends();
-    openModal("friends-panel");
-  };
-}
-
-const dmAddBtn = $("dm-add");
-if (dmAddBtn) {
-  dmAddBtn.onclick = () => {
-    const box = $("dm-search-input");
-    if (box) {
-      box.focus();
-      box.select();
-      box.placeholder = "Type a username and press Enter";
-    }
-  };
-}
-
-const dmSearch = $("dm-search-input");
-if (dmSearch) {
-  dmSearch.onkeydown = async (e) => {
-    if (e.key !== "Enter") return;
-    const name = dmSearch.value.trim();
-    if (!name) return;
-    const dmId = [me.username, name].sort().join("__");
-    await openDM(dmId, name);
-    dmSearch.value = "";
-  };
-}
-
-
 /* ---------- friends full page ---------- */
 function showFriendsPage() {
   const app = document.querySelector("#app");
