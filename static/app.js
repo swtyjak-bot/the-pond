@@ -622,7 +622,10 @@ function initServerRail() {
   const app = document.querySelector("#app");
   if (!rail || !app) return;
 
-  app.classList.remove("server-open");
+  app.classList.add("server-open");
+
+  const initial = rail.querySelector(".server-icon");
+  if (initial) initial.classList.add("active");
 
   rail.querySelectorAll(".server-icon").forEach((icon) => {
     icon.onclick = () => {
