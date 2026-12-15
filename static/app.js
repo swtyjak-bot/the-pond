@@ -51,6 +51,18 @@ document.querySelectorAll(".modal").forEach((m) => {
 
 /* ---------- me ---------- */
 
+function paintServerIcon() {
+  const icon = document.querySelector("#servers .server-icon");
+  if (!icon) return;
+  if (me.avatar) {
+    icon.innerHTML = "";
+    const img = document.createElement("img");
+    img.src = me.avatar;
+    img.alt = "";
+    icon.append(img);
+  }
+}
+
 function paintMe() {
   const label = me.display_name || me.username || "anon";
   const handle = me.username ? "@" + me.username : "";
@@ -65,6 +77,7 @@ function paintMe() {
   paintAvatar($("settings-avatar"), me.avatar, label);
   $("in-display").value = me.display_name || "";
   $("in-username").value = me.username || "";
+  paintServerIcon();
 }
 
 function saveMeLocal() {
