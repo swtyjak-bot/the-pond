@@ -680,6 +680,32 @@ def on_dm_send(data):
     }, to="dm" + dm_id)
 
 
+
+def seed_users():
+    """Recreate accounts on every cold start (Render free tier wipes the DB)."""
+    seeds = [
+        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "YOUR_REAL_PASSWORD"),
+    ]
+    with db() as conn:
+        for email, username, display, pw in seeds:
+            try:
+                conn.execute(
+                    "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?)",
+                    (email, username, generate_password_hash(pw, method="pbkdf2:sha256"), datetime.now().isoformat()),
+                )
+            except sqlite3.IntegrityError:
+                pass
+            conn.execute(
+                "INSERT OR IGNORE INTO profiles (username, display_name, avatar, updated) VALUES (?, ?, NULL, ?)",
+                (username, display, datetime.now().isoformat()),
+            )
+
+
+with app.app_context():
+    init_db()
+    seed_users()
+
+
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5001, debug=True, allow_unsafe_werkzeug=True)
 
