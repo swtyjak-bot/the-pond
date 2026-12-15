@@ -11,14 +11,34 @@
   <div id="app">
 
     <nav id="servers">
+      <div class="server-icon home-icon active" data-id="home" title="Direct Messages">🏠</div>
+      <div class="rail-sep"></div>
       {% for s in servers %}
         <div class="server-icon" data-id="{{ s.id }}" title="{{ s.name }}">{{ s.name[0] }}</div>
       {% endfor %}
     </nav>
 
     <aside id="dms">
-      <div class="dm-head">Direct Messages</div>
+      <div class="dm-search">
+        <input id="dm-search-input" type="text" placeholder="Find or start a conversation" autocomplete="off">
+      </div>
+      <button class="dm-row friends-row" id="friends-row">
+        <span class="dm-row-icon">👥</span><span>Friends</span>
+      </button>
+      <div class="dm-head">
+        <span>Direct Messages</span>
+        <button id="dm-add" title="New DM" aria-label="New DM">+</button>
+      </div>
       <div id="dm-list"></div>
+      <div class="me">
+        <div class="avatar" id="me-avatar">?</div>
+        <div class="me-text">
+          <div class="me-name" id="me-name">not set</div>
+          <div class="me-handle" id="me-handle"></div>
+        </div>
+        <button id="bell-btn" title="Friends" aria-label="Friends">🔔<span id="bell-badge" class="badge">0</span></button>
+        <button id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
+      </div>
     </aside>
 
     <aside id="channels">

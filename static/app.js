@@ -621,23 +621,25 @@ function initServerRail() {
   const app = document.querySelector("#app");
   if (!rail || !app) return;
 
-  app.classList.add("server-open");
+  app.classList.add("home");
 
-  const initial = rail.querySelector(".server-icon");
+  const initial = rail.querySelector(".home-icon");
   if (initial) initial.classList.add("active");
 
   rail.querySelectorAll(".server-icon").forEach((icon) => {
     icon.onclick = () => {
-      const open = !app.classList.contains("server-open");
-      app.classList.toggle("server-open", open);
+      const sid = icon.dataset.id;
       rail.querySelectorAll(".server-icon").forEach((i) => i.classList.remove("active"));
-      if (open) {
-        icon.classList.add("active");
-        closeDmsDrawer();
-        const sid = icon.dataset.id;
-        const first = document.querySelector('.channel[data-server="' + sid + '"]');
-        if (first) first.click();
+      icon.classList.add("active");
+      closeDmsDrawer();
+      if (sid === "home") {
+        app.classList.add("home");
+        app.classList.remove("thread-open");
+        return;
       }
+      app.classList.remove("home");
+      const first = document.querySelector('.channel[data-server="' + sid + '"]');
+      if (first) first.click();
     };
   });
 }

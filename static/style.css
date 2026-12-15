@@ -64,7 +64,7 @@ body {
 
 #app {
   display: grid;
-  grid-template-columns: 72px 220px 260px 1fr;
+  grid-template-columns: 72px 240px 1fr;
   height: 100vh;
   height: 100dvh;
 }
@@ -550,11 +550,12 @@ body {
 /* ================= Discord-style layout ================= */
 
 /* desktop: rail | dms | channels | chat */
-#app { grid-template-columns: 72px 220px 240px 1fr; }
+#app { grid-template-columns: 72px 240px 1fr; }
 
 /* channels hidden until the Pond is opened */
-#app:not(.server-open) { grid-template-columns: 72px 220px 1fr; }
-#app:not(.server-open) #channels { display: none; }
+#app.home #channels { display: none; }
+#app:not(.home) #dms { display: none; }
+#app.home #dms { display: flex; }
 
 #servers .server-icon {
   width: 48px; height: 48px;
@@ -631,9 +632,10 @@ body {
   }
 
   /* mobile: channels and DMs are both full-screen overlays — only one at a time */
-  #app.server-open #dms { display: none !important; }
-  #app:not(.server-open) #channels { display: none; }
-  #app.server-open #channels { display: flex; }
+  #app.home #channels { display: none !important; }
+  #app:not(.home) #dms { display: none !important; }
+  #app.home #dms { display: flex; }
+  #app:not(.home) #channels { display: flex; }
 
   /* --- chat: slides over everything --- */
   #chat {
