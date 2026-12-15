@@ -1,7 +1,6 @@
 import re
 import base64
 import os
-import os
 from dotenv import load_dotenv
 import psycopg
 from psycopg.rows import dict_row
@@ -707,30 +706,20 @@ def on_dm_send(data):
 
 
 def seed_users():
-    """Recreate accounts on every cold start (Render free tier wipes the DB)."""
-    seeds = [
-        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "Bluesky09!"),
-    ]
+    """Create the admin account once, from env vars. No-op if it already exists."""
+    email = os.environ.get("ADMIN_EMAIL")
+    password = os.environ.get("ADMIN_PASSWORD")
+    username = os.environ.get("ADMIN_USERNAME", "SWTYJakFN")
+    if not email or not password:
+        return
     with db() as conn:
-        for email, username, display, pw in seeds:
-            conn.execute(
-                "INSERT INTO users (email, username, password_hash, created) VALUES (%s, %s, %s, %s) "
-                "ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash",
-                (email, username, generate_password_hash(pw, method="pbkdf2:sha256"), datetime.now().isoformat()),
-            )
-            conn.execute(
-                "INSERT INTO profiles (username, display_name, avatar, updated) VALUES (%s, %s, NULL, %s) ON CONFLICT DO NOTHING",
-                (username, display, datetime.now().isoformat()),
-            )
-
-
-pool.open()
-pool.wait()
-
-with app.app_context():
-    init_db()
-    seed_users()
-
+        if conn.execute("SELECT 1 FROM users WHERE email = %s", (email,)).fetchone():
+            return
+        conn.execute(
+            "INSERT INTO users (email, username, password_hash) VALUES (%s, %s, %s)",
+            (email, username, generate_password_hash(password)),
+        )
+    print("seeded admin:", username, flush=True)
 
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5001, debug=True, allow_unsafe_werkzeug=True)
