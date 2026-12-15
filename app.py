@@ -1,7 +1,11 @@
 import re
 import base64
 import os
-import sqlite3
+import os
+from dotenv import load_dotenv
+import psycopg
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 import uuid
 from datetime import datetime
 
@@ -35,30 +39,46 @@ ALLOWED = {"png", "jpg", "jpeg", "gif", "webp"}
 # ---------- database ----------
 
 def db():
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return pool.connection()
+
+
+
+load_dotenv()
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if not DATABASE_URL:
+    try:
+        DATABASE_URL = open(".env").read().strip()
+    except OSError:
+        DATABASE_URL = None
+
+pool = ConnectionPool(
+    DATABASE_URL,
+    min_size=1,
+    max_size=5,
+    kwargs={"row_factory": dict_row, "sslmode": "require"},
+    open=False,
+)
 
 
 def init_db():
     with db() as conn:
-        conn.executescript("""
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS servers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 name TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS channels (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 server_id INTEGER NOT NULL,
                 name TEXT NOT NULL,
                 FOREIGN KEY (server_id) REFERENCES servers(id)
             );
 
             CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 channel_id INTEGER NOT NULL,
-                user TEXT NOT NULL,
+                "user" TEXT NOT NULL,
                 username TEXT,
                 avatar TEXT,
                 body TEXT NOT NULL,
@@ -67,7 +87,7 @@ def init_db():
             );
 
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE,
                 username TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
@@ -82,7 +102,7 @@ def init_db():
             );
 
             CREATE TABLE IF NOT EXISTS friendships (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 requester TEXT NOT NULL,
                 addressee TEXT NOT NULL,
                 status TEXT NOT NULL,
@@ -91,7 +111,7 @@ def init_db():
             );
 
             CREATE TABLE IF NOT EXISTS blocks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 blocker TEXT NOT NULL,
                 blocked TEXT NOT NULL,
                 created TEXT NOT NULL,
@@ -106,7 +126,12 @@ def init_db():
             );
         """)
 
-        cols = [r["name"] for r in conn.execute("PRAGMA table_info(messages)")]
+        cols = [
+            r["column_name"]
+            for r in conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'messages'"
+            )
+        ]
         if "username" not in cols:
             conn.execute("ALTER TABLE messages ADD COLUMN username TEXT")
         if "avatar" not in cols:
@@ -114,18 +139,18 @@ def init_db():
         if "dm_id" not in cols:
             conn.execute("ALTER TABLE messages ADD COLUMN dm_id TEXT")
 
-        if conn.execute("SELECT COUNT(*) FROM servers").fetchone()[0] == 0:
+        if conn.execute("SELECT COUNT(*) AS n FROM servers").fetchone()["n"] == 0:
             conn.execute("INSERT INTO servers (name) VALUES ('The Pond')")
             for name in ("general", "random", "lounge"):
                 conn.execute(
-                    "INSERT INTO channels (server_id, name) VALUES (1, ?)", (name,)
+                    "INSERT INTO channels (server_id, name) VALUES (1, %s)", (name,)
                 )
 
 
 def channel_exists(channel_id):
     with db() as conn:
         return conn.execute(
-            "SELECT 1 FROM channels WHERE id = ?", (channel_id,)
+            "SELECT 1 FROM channels WHERE id = %s", (channel_id,)
         ).fetchone() is not None
 
 
@@ -134,7 +159,7 @@ def history(channel_id, viewer, limit=50):
     with db() as conn:
         rows = conn.execute(
             "SELECT user, username, body, ts FROM messages "
-            "WHERE channel_id = ? ORDER BY id DESC LIMIT ?",
+            "WHERE channel_id = %s ORDER BY id DESC LIMIT %s",
             (channel_id, limit),
         ).fetchall()
     out = []
@@ -153,7 +178,7 @@ def history(channel_id, viewer, limit=50):
 def get_profile(username):
     with db() as conn:
         row = conn.execute(
-            "SELECT * FROM profiles WHERE username = ?", (username,)
+            "SELECT * FROM profiles WHERE username = %s", (username,)
         ).fetchone()
     if row:
         return dict(row)
@@ -166,7 +191,7 @@ def blocked_usernames(viewer):
         return set()
     with db() as conn:
         rows = conn.execute(
-            "SELECT blocker, blocked FROM blocks WHERE blocker = ? OR blocked = ?",
+            "SELECT blocker, blocked FROM blocks WHERE blocker = %s OR blocked = %s",
             (viewer, viewer),
         ).fetchall()
     out = set()
@@ -181,13 +206,13 @@ def friend_state(a, b):
         return "self"
     with db() as conn:
         if conn.execute(
-            "SELECT 1 FROM blocks WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?)",
+            "SELECT 1 FROM blocks WHERE (blocker = %s AND blocked = %s) OR (blocker = %s AND blocked = %s)",
             (a, b, b, a),
         ).fetchone():
             return "blocked"
         row = conn.execute(
             "SELECT requester, addressee, status FROM friendships "
-            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            "WHERE (requester = %s AND addressee = %s) OR (requester = %s AND addressee = %s)",
             (a, b, b, a),
         ).fetchone()
     if not row:
@@ -237,14 +262,14 @@ def register():
     try:
         with db() as conn:
             conn.execute(
-                "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?)",
+                "INSERT INTO users (email, username, password_hash, created) VALUES (%s, %s, %s, %s)",
                 (email, username, pw_hash, datetime.now().isoformat()),
             )
             conn.execute(
-                "INSERT INTO profiles (username, display_name, avatar, updated) VALUES (?, ?, NULL, ?)",
+                "INSERT INTO profiles (username, display_name, avatar, updated) VALUES (%s, %s, NULL, %s)",
                 (username, display, datetime.now().isoformat()),
             )
-    except sqlite3.IntegrityError:
+    except psycopg.errors.UniqueViolation:
         return render_template("register.html", error="Email or username already taken.", email=email, username=username, display_name=display)
     session.clear()
     session["username"] = username
@@ -261,7 +286,7 @@ def login():
     email = (request.form.get("email") or "").strip().lower()
     password = request.form.get("password") or ""
     with db() as conn:
-        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        row = conn.execute("SELECT * FROM users WHERE email = %s", (email,)).fetchone()
     if not row or not check_password_hash(row["password_hash"], password):
         return render_template("login.html", error="Invalid email or password.", email=email)
     session.clear()
@@ -322,7 +347,7 @@ def api_save_profile():
 
     with db() as conn:
         taken = conn.execute(
-            "SELECT 1 FROM profiles WHERE username = ? AND username != ?",
+            "SELECT 1 FROM profiles WHERE username = %s AND username != %s",
             (username, old),
         ).fetchone()
         if taken:
@@ -331,28 +356,28 @@ def api_save_profile():
         avatar = None
         if old:
             row = conn.execute(
-                "SELECT avatar FROM profiles WHERE username = ?", (old,)
+                "SELECT avatar FROM profiles WHERE username = %s", (old,)
             ).fetchone()
             if row:
                 avatar = row["avatar"]
 
         conn.execute(
             "INSERT INTO profiles (username, display_name, avatar, updated) "
-            "VALUES (?, ?, ?, ?) "
+            "VALUES (%s, %s, %s, %s) "
             "ON CONFLICT(username) DO UPDATE SET "
             "display_name = excluded.display_name, updated = excluded.updated",
             (username, display, avatar, datetime.now().isoformat()),
         )
         if old and old != username:
-            conn.execute("DELETE FROM profiles WHERE username = ?", (old,))
+            conn.execute("DELETE FROM profiles WHERE username = %s", (old,))
             conn.execute(
-                "UPDATE friendships SET requester = ? WHERE requester = ?", (username, old)
+                "UPDATE friendships SET requester = %s WHERE requester = %s", (username, old)
             )
             conn.execute(
-                "UPDATE friendships SET addressee = ? WHERE addressee = ?", (username, old)
+                "UPDATE friendships SET addressee = %s WHERE addressee = %s", (username, old)
             )
-            conn.execute("UPDATE blocks SET blocker = ? WHERE blocker = ?", (username, old))
-            conn.execute("UPDATE blocks SET blocked = ? WHERE blocked = ?", (username, old))
+            conn.execute("UPDATE blocks SET blocker = %s WHERE blocker = %s", (username, old))
+            conn.execute("UPDATE blocks SET blocked = %s WHERE blocked = %s", (username, old))
 
     return jsonify(get_profile(username))
 
@@ -381,7 +406,7 @@ def api_avatar():
     with db() as conn:
         conn.execute(
             "INSERT INTO profiles (username, display_name, avatar, updated) "
-            "VALUES (?, ?, ?, ?) "
+            "VALUES (%s, %s, %s, %s) "
             "ON CONFLICT(username) DO UPDATE SET avatar = excluded.avatar",
             (username, username, path, datetime.now().isoformat()),
         )
@@ -417,11 +442,11 @@ def api_friends(username):
     with db() as conn:
         rows = conn.execute(
             "SELECT requester, addressee, status FROM friendships "
-            "WHERE requester = ? OR addressee = ?",
+            "WHERE requester = %s OR addressee = %s",
             (username, username),
         ).fetchall()
         blocked_rows = conn.execute(
-            "SELECT blocked FROM blocks WHERE blocker = ?", (username,)
+            "SELECT blocked FROM blocks WHERE blocker = %s", (username,)
         ).fetchall()
 
     friends, incoming, outgoing = [], [], []
@@ -460,7 +485,7 @@ def api_friend_request():
         with db() as conn:
             conn.execute(
                 "UPDATE friendships SET status = 'accepted' "
-                "WHERE requester = ? AND addressee = ?",
+                "WHERE requester = %s AND addressee = %s",
                 (them, me),
             )
         return jsonify({"ok": True, "relation": "friends"})
@@ -468,7 +493,7 @@ def api_friend_request():
     with db() as conn:
         conn.execute(
             "INSERT INTO friendships (requester, addressee, status, created) "
-            "VALUES (?, ?, 'pending', ?)",
+            "VALUES (%s, %s, 'pending', %s)",
             (me, them, datetime.now().isoformat()),
         )
     return jsonify({"ok": True, "relation": "outgoing"})
@@ -482,7 +507,7 @@ def api_friend_accept():
     with db() as conn:
         cur = conn.execute(
             "UPDATE friendships SET status = 'accepted' "
-            "WHERE requester = ? AND addressee = ? AND status = 'pending'",
+            "WHERE requester = %s AND addressee = %s AND status = 'pending'",
             (them, me),
         )
     if cur.rowcount == 0:
@@ -497,7 +522,7 @@ def api_friend_decline():
     them = (data.get("them") or "").strip()
     with db() as conn:
         conn.execute(
-            "DELETE FROM friendships WHERE requester = ? AND addressee = ? AND status = 'pending'",
+            "DELETE FROM friendships WHERE requester = %s AND addressee = %s AND status = 'pending'",
             (them, me),
         )
     return jsonify({"ok": True, "relation": "none"})
@@ -511,7 +536,7 @@ def api_friend_remove():
     with db() as conn:
         conn.execute(
             "DELETE FROM friendships "
-            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            "WHERE (requester = %s AND addressee = %s) OR (requester = %s AND addressee = %s)",
             (me, them, them, me),
         )
     return jsonify({"ok": True, "relation": "none"})
@@ -529,12 +554,12 @@ def api_block():
 
     with db() as conn:
         conn.execute(
-            "INSERT OR IGNORE INTO blocks (blocker, blocked, created) VALUES (?, ?, ?)",
+            "INSERT INTO blocks (blocker, blocked, created) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
             (me, them, datetime.now().isoformat()),
         )
         conn.execute(
             "DELETE FROM friendships "
-            "WHERE (requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?)",
+            "WHERE (requester = %s AND addressee = %s) OR (requester = %s AND addressee = %s)",
             (me, them, them, me),
         )
     return jsonify({"ok": True, "relation": "blocked"})
@@ -547,7 +572,7 @@ def api_unblock():
     them = (data.get("them") or "").strip()
     with db() as conn:
         conn.execute(
-            "DELETE FROM blocks WHERE blocker = ? AND blocked = ?", (me, them)
+            "DELETE FROM blocks WHERE blocker = %s AND blocked = %s", (me, them)
         )
     return jsonify({"ok": True, "relation": "none"})
 
@@ -567,7 +592,7 @@ def on_join(data):
 @socketio.on("send")
 def on_send(data):
     channel_id = int(data["channel_id"])
-    username = (data.get("username") or "anon").strip()[:24] or "anon"
+    username = (data.get("username") or data.get("user") or "anon").strip()[:24] or "anon"
     body = (data.get("body") or "").strip()
     if not body or len(body) > 2000 or not channel_exists(channel_id):
         return
@@ -579,8 +604,8 @@ def on_send(data):
 
     with db() as conn:
         conn.execute(
-            "INSERT INTO messages (channel_id, user, username, avatar, body, ts) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (channel_id, \"user\", username, avatar, body, ts) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
             (channel_id, display, username, avatar, body, ts),
         )
 
@@ -599,7 +624,7 @@ def on_send(data):
 def api_dm_list(username):
     with db() as conn:
         rows = conn.execute(
-            "SELECT dm_id, a, b, updated FROM dms WHERE a = ? OR b = ? ORDER BY updated DESC",
+            "SELECT dm_id, a, b, updated FROM dms WHERE a = %s OR b = %s ORDER BY updated DESC",
             (username, username),
         ).fetchall()
     out = []
@@ -626,7 +651,7 @@ def api_dm_open():
     dm_id = f"{a}__{b}"
     with db() as conn:
         conn.execute(
-            "INSERT INTO dms (dm_id, a, b, updated) VALUES (?, ?, ?, ?) "
+            "INSERT INTO dms (dm_id, a, b, updated) VALUES (%s, %s, %s, %s) "
             "ON CONFLICT(dm_id) DO UPDATE SET updated = excluded.updated",
             (dm_id, a, b, datetime.now().isoformat()),
         )
@@ -643,7 +668,7 @@ def on_dm_join(data):
     with db() as conn:
         rows = conn.execute(
             "SELECT user, username, body, ts FROM messages "
-            "WHERE channel_id = -1 AND dm_id = ? ORDER BY id ASC LIMIT 100",
+            "WHERE channel_id = -1 AND dm_id = %s ORDER BY id ASC LIMIT 100",
             (dm_id,),
         ).fetchall()
     msgs = []
@@ -669,11 +694,11 @@ def on_dm_send(data):
     ts = datetime.now().strftime("%H:%M")
     with db() as conn:
         conn.execute(
-            "INSERT INTO messages (channel_id, user, username, avatar, body, ts, dm_id) "
-            "VALUES (-1, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (channel_id, \"user\", username, avatar, body, ts, dm_id) "
+            "VALUES (-1, %s, %s, %s, %s, %s, %s)",
             (display, username, avatar, body, ts, dm_id),
         )
-        conn.execute("UPDATE dms SET updated = ? WHERE dm_id = ?", (datetime.now().isoformat(), dm_id))
+        conn.execute("UPDATE dms SET updated = %s WHERE dm_id = %s", (datetime.now().isoformat(), dm_id))
     emit("dm_message", {
         "dm_id": dm_id, "user": display, "username": username,
         "avatar": avatar, "body": body, "ts": ts,
@@ -689,15 +714,18 @@ def seed_users():
     with db() as conn:
         for email, username, display, pw in seeds:
             conn.execute(
-                "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?) "
+                "INSERT INTO users (email, username, password_hash, created) VALUES (%s, %s, %s, %s) "
                 "ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash",
                 (email, username, generate_password_hash(pw, method="pbkdf2:sha256"), datetime.now().isoformat()),
             )
             conn.execute(
-                "INSERT OR IGNORE INTO profiles (username, display_name, avatar, updated) VALUES (?, ?, NULL, ?)",
+                "INSERT INTO profiles (username, display_name, avatar, updated) VALUES (%s, %s, NULL, %s) ON CONFLICT DO NOTHING",
                 (username, display, datetime.now().isoformat()),
             )
 
+
+pool.open()
+pool.wait()
 
 with app.app_context():
     init_db()
@@ -706,8 +734,3 @@ with app.app_context():
 
 if __name__ == "__main__":
     socketio.run(app, host="0.0.0.0", port=5001, debug=True, allow_unsafe_werkzeug=True)
-
-    init_db()
-
-with app.app_context():
-    init_db()
