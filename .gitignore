@@ -5,3 +5,5 @@ pond.db
 uploads/
 .DS_Store
 *.bak
+.env
+*.sqlite-backup
