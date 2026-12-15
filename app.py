@@ -684,17 +684,15 @@ def on_dm_send(data):
 def seed_users():
     """Recreate accounts on every cold start (Render free tier wipes the DB)."""
     seeds = [
-        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "YOUR_REAL_PASSWORD"),
+        ("swtyjak@gmail.com", "SWTYJakFN", "Brian Coleman", "yourpasswordhere"),
     ]
     with db() as conn:
         for email, username, display, pw in seeds:
-            try:
-                conn.execute(
-                    "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?)",
-                    (email, username, generate_password_hash(pw, method="pbkdf2:sha256"), datetime.now().isoformat()),
-                )
-            except sqlite3.IntegrityError:
-                pass
+            conn.execute(
+                "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash",
+                (email, username, generate_password_hash(pw, method="pbkdf2:sha256"), datetime.now().isoformat()),
+            )
             conn.execute(
                 "INSERT OR IGNORE INTO profiles (username, display_name, avatar, updated) VALUES (?, ?, NULL, ?)",
                 (username, display, datetime.now().isoformat()),
