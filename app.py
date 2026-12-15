@@ -233,7 +233,7 @@ def register():
         return render_template("register.html", error="Username: 2–24 letters, numbers, underscore.", email=email, username=username, display_name=display)
     if len(password) < 6:
         return render_template("register.html", error="Password must be at least 6 characters.", email=email, username=username, display_name=display)
-    pw_hash = generate_password_hash(password)
+    pw_hash = generate_password_hash(password, method="pbkdf2:sha256")
     try:
         with db() as conn:
             conn.execute(
