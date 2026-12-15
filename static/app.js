@@ -632,7 +632,8 @@ function initServerRail() {
       if (open) {
         icon.classList.add("active");
         closeDmsDrawer();
-        const first = document.querySelector(".channel");
+        const sid = icon.dataset.id;
+        const first = document.querySelector('.channel[data-server="' + sid + '"]');
         if (first) first.click();
       }
     };

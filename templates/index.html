@@ -12,7 +12,7 @@
 
     <nav id="servers">
       {% for s in servers %}
-        <div class="server-icon" title="{{ s.name }}">{{ s.name[0] }}</div>
+        <div class="server-icon" data-id="{{ s.id }}" title="{{ s.name }}">{{ s.name[0] }}</div>
       {% endfor %}
     </nav>
 
@@ -26,7 +26,7 @@
       <div class="channel-group">
         <span class="group-label">Text Channels</span>
         {% for c in channels %}
-          <button class="channel" data-id="{{ c.id }}" data-name="{{ c.name }}">
+          <button class="channel" data-id="{{ c.id }}" data-server="{{ c.server_id }}" data-name="{{ c.name }}">
             <span class="hash">#</span>{{ c.name }}
           </button>
         {% endfor %}
