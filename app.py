@@ -19,7 +19,6 @@ os.makedirs(DATA_DIR, exist_ok=True)
 DB = os.path.join(DATA_DIR, "pond.db")
 UPLOADS = os.path.join(DATA_DIR, "uploads")
 os.makedirs(UPLOADS, exist_ok=True)
-os.makedirs(UPLOADS, exist_ok=True)
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "pond-dev-secret-change-me")
@@ -27,9 +26,15 @@ app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 
+_db_ready = False
+
 @app.before_request
 def _ensure_db():
+    global _db_ready
+    if _db_ready:
+        return
     init_db()
+    _db_ready = True
 
 
 ALLOWED = {"png", "jpg", "jpeg", "gif", "webp"}
@@ -57,6 +62,9 @@ pool = ConnectionPool(
     kwargs={"row_factory": dict_row, "sslmode": "require"},
     open=False,
 )
+
+pool.open()
+pool.wait()
 
 
 def init_db():
