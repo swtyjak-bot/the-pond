@@ -662,14 +662,15 @@ if (friendsRow) {
   };
 }
 
-const dmAdd = $("dm-add");
-if (dmAdd) {
-  dmAdd.onclick = async () => {
-    const them = prompt("Username to message:");
-    if (!them || !them.trim()) return;
-    const name = them.trim();
-    const dmId = [me.username, name].sort().join("__");
-    await openDM(dmId, name);
+const dmAddBtn = $("dm-add");
+if (dmAddBtn) {
+  dmAddBtn.onclick = () => {
+    const box = $("dm-search-input");
+    if (box) {
+      box.focus();
+      box.select();
+      box.placeholder = "Type a username and press Enter";
+    }
   };
 }
 
@@ -738,11 +739,13 @@ if (addFriendInput) addFriendInput.onkeydown = (e) => { if (e.key === "Enter") s
 
 const dmAddBtn = $("dm-add");
 if (dmAddBtn) {
-  dmAddBtn.onclick = async () => {
-    const them = prompt("Username to message:");
-    if (!them || !them.trim()) return;
-    const name = them.trim();
-    await openDM([me.username, name].sort().join("__"), name);
+  dmAddBtn.onclick = () => {
+    const box = $("dm-search-input");
+    if (box) {
+      box.focus();
+      box.select();
+      box.placeholder = "Type a username and press Enter";
+    }
   };
 }
 const dmSearchInput = $("dm-search-input");
