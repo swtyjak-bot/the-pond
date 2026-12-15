@@ -102,6 +102,8 @@ body {
   flex-direction: column;
   border-right: 1px solid var(--line);
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .brand {
@@ -799,7 +801,7 @@ body, #app { font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, A
   margin: 0; border-bottom: 1px solid #1f2023;
   box-shadow: 0 1px 0 rgba(4,4,5,.2);
 }
-.channel-group { padding: 16px 8px 0; }
+.channel-group { padding: 16px 8px 0; flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 .group-label {
   display: block; font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: .02em;
