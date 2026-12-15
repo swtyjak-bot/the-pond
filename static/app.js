@@ -638,6 +638,40 @@ if (headerEl && !document.getElementById("mobile-menu")) {
   headerEl.prepend(mb);
 }
 
+
+/* ---------- friends row + DM search/add ---------- */
+
+const friendsRow = $("friends-row");
+if (friendsRow) {
+  friendsRow.onclick = () => {
+    loadFriends();
+    openModal("friends-panel");
+  };
+}
+
+const dmAdd = $("dm-add");
+if (dmAdd) {
+  dmAdd.onclick = async () => {
+    const them = prompt("Username to message:");
+    if (!them || !them.trim()) return;
+    const name = them.trim();
+    const dmId = [me.username, name].sort().join("__");
+    await openDM(dmId, name);
+  };
+}
+
+const dmSearch = $("dm-search-input");
+if (dmSearch) {
+  dmSearch.onkeydown = async (e) => {
+    if (e.key !== "Enter") return;
+    const name = dmSearch.value.trim();
+    if (!name) return;
+    const dmId = [me.username, name].sort().join("__");
+    await openDM(dmId, name);
+    dmSearch.value = "";
+  };
+}
+
 /* ---------- boot ---------- */
 
 if (!me.username) {
