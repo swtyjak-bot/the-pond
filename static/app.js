@@ -88,13 +88,26 @@ async function loadMeFromServer() {
   if (!me.username) return;
   try {
     const res = await fetch("/api/profile/" + encodeURIComponent(me.username));
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data && data.username) {
-      me.display_name = data.display_name || me.display_name;
-      me.avatar = data.avatar || me.avatar || "";
-      saveMeLocal();
-      paintMe();
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.username) {
+        me.display_name = data.display_name || me.display_name;
+        if (data.avatar) me.avatar = data.avatar;
+        saveMeLocal();
+        paintMe();
+      }
+    }
+    // keep a server-side profile so message avatars work
+    if (me.username && me.display_name) {
+      await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          old_username: me.username,
+          username: me.username,
+          display_name: me.display_name,
+        }),
+      });
     }
   } catch (e) {}
 }
