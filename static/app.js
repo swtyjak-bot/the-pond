@@ -52,15 +52,7 @@ document.querySelectorAll(".modal").forEach((m) => {
 /* ---------- me ---------- */
 
 function paintServerIcon() {
-  const icon = document.querySelector("#servers .server-icon");
-  if (!icon) return;
-  if (me.avatar) {
-    icon.innerHTML = "";
-    const img = document.createElement("img");
-    img.src = me.avatar;
-    img.alt = "";
-    icon.append(img);
-  }
+  // leave the home/frog logo alone
 }
 
 function paintMe() {
