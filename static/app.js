@@ -133,6 +133,14 @@ document.querySelectorAll(".channel").forEach((btn) => {
 
     messagesEl.innerHTML = "";
     socket.emit("join", { channel_id: id, viewer: me.username });
+
+    // mobile: slide the chat into view
+    const appEl = document.querySelector("#app");
+    if (appEl) {
+      appEl.classList.remove("home");
+      appEl.classList.add("thread-open");
+    }
+
     inputEl.focus();
   };
 });
