@@ -888,3 +888,7 @@ body, #app { font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, A
 #dm-list::-webkit-scrollbar-thumb, #messages::-webkit-scrollbar-thumb, #servers::-webkit-scrollbar-thumb {
   background: #1a1b1e; border-radius: 4px;
 }
+
+/* home logo */
+#servers .home-icon { overflow: hidden; padding: 0; }
+#servers .home-icon .home-logo { width: 100%; height: 100%; object-fit: cover; display: block; }
