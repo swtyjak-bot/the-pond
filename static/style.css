@@ -630,9 +630,8 @@ body {
     overflow-y: auto;
   }
 
-  /* Pond open → channels replace the DM list */
-  /* mobile: channels slide over DMs, never hide the DM list */
-  #app.server-open #dms { display: flex !important; }
+  /* mobile: channels and DMs are both full-screen overlays — only one at a time */
+  #app.server-open #dms { display: none !important; }
   #app:not(.server-open) #channels { display: none; }
   #app.server-open #channels { display: flex; }
 
