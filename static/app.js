@@ -79,7 +79,23 @@ if (!me.username) {
   me.display_name = me.username;
   saveMeLocal();
 }
+async function loadMeFromServer() {
+  if (!me.username) return;
+  try {
+    const res = await fetch("/api/profile/" + encodeURIComponent(me.username));
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.username) {
+      me.display_name = data.display_name || me.display_name;
+      me.avatar = data.avatar || me.avatar || "";
+      saveMeLocal();
+      paintMe();
+    }
+  } catch (e) {}
+}
+
 paintMe();
+loadMeFromServer();
 
 /* ---------- drawer ---------- */
 
@@ -173,6 +189,7 @@ function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
 
 socket.on("history", (data) => {
   if (data.channel_id !== currentChannel) return;
+  const atBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 60;
   messagesEl.innerHTML = "";
   if (!data.messages.length) {
     const empty = document.createElement("div");
@@ -182,7 +199,7 @@ socket.on("history", (data) => {
     return;
   }
   data.messages.forEach(addMessage);
-  scrollDown();
+  if (atBottom) scrollDown();
 });
 
 socket.on("message", (m) => {
