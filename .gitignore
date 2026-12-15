@@ -4,3 +4,4 @@ __pycache__/
 pond.db
 uploads/
 .DS_Store
+*.bak
