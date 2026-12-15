@@ -1,10 +1,13 @@
+import re
 import base64
 import os
 import sqlite3
 import uuid
 from datetime import datetime
 
-from flask import Flask, render_template, request, jsonify, url_for, send_from_directory
+from flask import Flask, render_template, request, jsonify, url_for, send_from_directory, session, redirect
+from functools import wraps
+from werkzeug.security import generate_password_hash, check_password_hash
 from flask_socketio import SocketIO, emit, join_room
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +19,7 @@ os.makedirs(UPLOADS, exist_ok=True)
 os.makedirs(UPLOADS, exist_ok=True)
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "change-this-later"
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "pond-dev-secret-change-me")
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 socketio = SocketIO(app, cors_allowed_origins="*")
 
@@ -61,6 +64,14 @@ def init_db():
                 body TEXT NOT NULL,
                 ts TEXT NOT NULL,
                 FOREIGN KEY (channel_id) REFERENCES channels(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS profiles (
@@ -188,7 +199,100 @@ def friend_state(a, b):
 
 # ---------- routes ----------
 
+
+# ---------- auth ----------
+
+def current_user():
+    return session.get("username")
+
+
+def login_required(f):
+    @wraps(f)
+    def wrapped(*args, **kwargs):
+        if not current_user():
+            if request.path.startswith("/api/") or request.path.startswith("/socket.io"):
+                return jsonify({"error": "Not logged in."}), 401
+            return redirect("/login")
+        return f(*args, **kwargs)
+    return wrapped
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user():
+        return redirect("/")
+    if request.method == "GET":
+        return render_template("register.html")
+    email = (request.form.get("email") or "").strip().lower()
+    username = (request.form.get("username") or "").strip()
+    display = (request.form.get("display_name") or "").strip() or username
+    password = request.form.get("password") or ""
+    if not email or "@" not in email:
+        return render_template("register.html", error="Enter a valid email.", email=email, username=username, display_name=display)
+    if not re.match(r"^[A-Za-z0-9_]{2,24}$", username):
+        return render_template("register.html", error="Username: 2–24 letters, numbers, underscore.", email=email, username=username, display_name=display)
+    if len(password) < 6:
+        return render_template("register.html", error="Password must be at least 6 characters.", email=email, username=username, display_name=display)
+    pw_hash = generate_password_hash(password)
+    try:
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO users (email, username, password_hash, created) VALUES (?, ?, ?, ?)",
+                (email, username, pw_hash, datetime.now().isoformat()),
+            )
+            conn.execute(
+                "INSERT INTO profiles (username, display_name, avatar, updated) VALUES (?, ?, NULL, ?)",
+                (username, display, datetime.now().isoformat()),
+            )
+    except sqlite3.IntegrityError:
+        return render_template("register.html", error="Email or username already taken.", email=email, username=username, display_name=display)
+    session.clear()
+    session["username"] = username
+    session["email"] = email
+    return redirect("/")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user():
+        return redirect("/")
+    if request.method == "GET":
+        return render_template("login.html")
+    email = (request.form.get("email") or "").strip().lower()
+    password = request.form.get("password") or ""
+    with db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if not row or not check_password_hash(row["password_hash"], password):
+        return render_template("login.html", error="Invalid email or password.", email=email)
+    session.clear()
+    session["username"] = row["username"]
+    session["email"] = row["email"]
+    return redirect("/")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/login")
+
+
+@app.route("/api/me")
+def api_me():
+    u = current_user()
+    if not u:
+        return jsonify({"logged_in": False}), 401
+    p = get_profile(u)
+    return jsonify({
+        "logged_in": True,
+        "username": u,
+        "email": session.get("email") or "",
+        "display_name": p.get("display_name") or u,
+        "avatar": p.get("avatar"),
+    })
+
+
 @app.route("/")
+@login_required
 def index():
     with db() as conn:
         servers = [dict(r) for r in conn.execute("SELECT * FROM servers")]

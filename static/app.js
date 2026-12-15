@@ -14,9 +14,9 @@ const scrimEl = $("scrim");
 let currentChannel = null;
 let viewingUser = null;
 let me = {
-  username: localStorage.getItem("pond_username") || "",
-  display_name: localStorage.getItem("pond_display") || "",
-  avatar: localStorage.getItem("pond_avatar") || "",
+  username: "",
+  display_name: "",
+  avatar: "",
 };
 
 /* ---------- helpers ---------- */
@@ -78,38 +78,27 @@ function saveMeLocal() {
   localStorage.setItem("pond_avatar", me.avatar || "");
 }
 
-if (!me.username) {
-  const guess = prompt("Pick a username for The Pond:") || "anon";
-  me.username = guess.trim().slice(0, 24) || "anon";
-  me.display_name = me.username;
-  saveMeLocal();
-}
+
 async function loadMeFromServer() {
-  if (!me.username) return;
   try {
-    const res = await fetch("/api/profile/" + encodeURIComponent(me.username));
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.username) {
-        me.display_name = data.display_name || me.display_name;
-        if (data.avatar) me.avatar = data.avatar;
-        saveMeLocal();
-        paintMe();
-      }
+    const res = await fetch("/api/me");
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
     }
-    // keep a server-side profile so message avatars work
-    if (me.username && me.display_name) {
-      await fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          old_username: me.username,
-          username: me.username,
-          display_name: me.display_name,
-        }),
-      });
+    const data = await res.json();
+    if (!data.logged_in) {
+      window.location.href = "/login";
+      return;
     }
-  } catch (e) {}
+    me.username = data.username;
+    me.display_name = data.display_name || data.username;
+    me.avatar = data.avatar || "";
+    saveMeLocal();
+    paintMe();
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 paintMe();
@@ -726,15 +715,7 @@ if (dmSearchInput) {
 
 /* ---------- boot ---------- */
 
-if (!me.username) {
-  const n = prompt("Pick a username for The Pond:");
-  if (n && n.trim()) {
-    me.username = n.trim();
-    me.display_name = n.trim();
-    localStorage.setItem("pond_username", me.username);
-    localStorage.setItem("pond_display", me.display_name);
-  }
-}
+
 
 paintThemeButtons();
 loadFriends();
@@ -820,4 +801,30 @@ function initServerRail() {
       file.value = "";
     }
   };
+})();
+
+
+/* ---------- logout ---------- */
+(function () {
+  function addLogout() {
+    const body = document.querySelector("#settings .settings-body");
+    if (!body || document.getElementById("logout-btn")) return;
+    const btn = document.createElement("button");
+    btn.id = "logout-btn";
+    btn.className = "btn btn-danger";
+    btn.textContent = "Log Out";
+    btn.style.marginTop = "20px";
+    btn.onclick = () => { window.location.href = "/logout"; };
+    body.appendChild(btn);
+  }
+  const open = window.openSettings;
+  if (typeof openSettings === "function") {
+    const _orig = openSettings;
+    window.openSettings = function () {
+      _orig();
+      addLogout();
+    };
+  }
+  document.addEventListener("DOMContentLoaded", addLogout);
+  setTimeout(addLogout, 500);
 })();
