@@ -1,3 +1,4 @@
+import base64
 import os
 import sqlite3
 import uuid
@@ -261,9 +262,13 @@ def api_avatar():
     if ext not in ALLOWED:
         return jsonify({"error": "Use png, jpg, gif or webp."}), 400
 
-    name = f"{uuid.uuid4().hex}.{ext}"
-    file.save(os.path.join(UPLOADS, name))
-    path = url_for("static", filename=f"uploads/{name}")
+    raw = file.read()
+    if len(raw) > 2 * 1024 * 1024:
+        return jsonify({"error": "Image too big. Keep it under 2 MB."}), 400
+
+    mime = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "gif": "image/gif", "webp": "image/webp"}[ext]
+    path = f"data:{mime};base64," + base64.b64encode(raw).decode()
 
     with db() as conn:
         conn.execute(
