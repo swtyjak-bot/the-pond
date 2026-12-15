@@ -713,7 +713,14 @@ def seed_users():
     if not email or not password:
         return
     with db() as conn:
-        if conn.execute("SELECT 1 FROM users WHERE email = %s", (email,)).fetchone():
+        row = conn.execute("SELECT id FROM users WHERE email = %s", (email,)).fetchone()
+        if row:
+            if os.environ.get("ADMIN_RESET_PASSWORD") == "1":
+                conn.execute(
+                    "UPDATE users SET password_hash = %s WHERE id = %s",
+                    (generate_password_hash(password), row["id"]),
+                )
+                print("reset admin password:", username, flush=True)
             return
         conn.execute(
             "INSERT INTO users (email, username, password_hash) VALUES (%s, %s, %s)",
