@@ -904,3 +904,117 @@ body, #app { font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, A
 /* home logo */
 #servers .home-icon { overflow: hidden; padding: 0; }
 #servers .home-icon .home-logo { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+
+/* ===== Discord-like friends page + message polish ===== */
+#friends-view {
+  display: none;
+  flex-direction: column;
+  background: #313338;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+#app.home:not(.thread-open) #friends-view { display: flex; }
+#app.home:not(.thread-open) #chat { display: none; }
+#app.thread-open #friends-view { display: none; }
+#app:not(.home) #friends-view { display: none; }
+#app:not(.home) #chat { display: flex; }
+
+.friends-top {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid #1f2023;
+  box-shadow: 0 1px 0 rgba(4,4,5,.2);
+  flex: none;
+}
+.friends-title {
+  font-weight: 600;
+  font-size: 16px;
+  color: #f2f3f5;
+}
+.friends-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  overflow-x: auto;
+}
+.ftab {
+  border: none;
+  background: transparent;
+  color: #949ba4;
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ftab:hover { background: #393c43; color: #dbdee1; }
+.ftab.active { background: #404249; color: #f2f3f5; }
+.ftab-add { color: #fff !important; background: #248046 !important; }
+.ftab-add:hover { background: #1a6334 !important; }
+.ftab-add.active { background: #248046 !important; }
+
+.friends-body { flex: 1; overflow-y: auto; padding: 16px 8px 24px 16px; }
+.friends-pane { display: none; }
+.friends-pane.active { display: block; }
+.friends-section-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  color: #949ba4;
+  margin: 8px 0 8px 8px;
+}
+.friends-list .friend-row {
+  height: 42px;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  padding: 0 8px;
+}
+.friends-list .friend-row:hover { background: #35373c; }
+
+.add-friend-box { max-width: 480px; padding: 8px; }
+.add-friend-box label { display: block; font-weight: 700; color: #f2f3f5; margin-bottom: 8px; }
+.add-friend-hint { color: #949ba4; font-size: 14px; margin-bottom: 16px; }
+.add-friend-row { display: flex; gap: 10px; }
+.add-friend-row input {
+  flex: 1;
+  background: #1e1f22;
+  border: 1px solid #1e1f22;
+  border-radius: 4px;
+  color: #dbdee1;
+  padding: 10px 12px;
+  font-size: 16px;
+  font-family: inherit;
+}
+.add-friend-row input:focus { outline: none; border-color: #5865f2; }
+
+/* message polish */
+.msg { margin-bottom: 0; padding: 2px 16px; border-radius: 0; }
+.msg:hover { background: #2e3035; }
+.msg + .msg { margin-top: 2px; }
+.msg.msg-group { margin-top: 17px; }
+.msg.msg-compact { padding-top: 0; padding-bottom: 0; }
+.msg.msg-compact .avatar { visibility: hidden; height: 0; width: 40px; }
+.msg.msg-compact .msg-head { display: none; }
+.msg-text { font-size: 15px; line-height: 1.375; color: #dbdee1; }
+.msg-user { color: #f2f3f5 !important; font-weight: 500; }
+.msg-ts { color: #949ba4; font-size: 12px; }
+
+@media (max-width: 700px) {
+  #app.home:not(.thread-open) #friends-view {
+    display: flex !important;
+    position: fixed;
+    left: 68px; right: 0; top: 0; bottom: 0;
+    z-index: 35;
+  }
+  #app.thread-open #friends-view { display: none !important; }
+}

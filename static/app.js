@@ -162,7 +162,15 @@ document.querySelectorAll(".channel").forEach((btn) => {
 
 function addMessage(m) {
   const wrap = document.createElement("div");
-  wrap.className = "msg";
+  wrap.className = "msg msg-group";
+
+  const last = messagesEl.lastElementChild;
+  if (last && last.dataset && last.dataset.username === (m.username || "") && last.dataset.ts === (m.ts || "")) {
+    wrap.className = "msg msg-compact";
+  }
+
+  wrap.dataset.username = m.username || "";
+  wrap.dataset.ts = m.ts || "";
 
   const av = document.createElement("div");
   av.className = "avatar";
@@ -332,7 +340,7 @@ function friendRow(p, actions) {
   const av = document.createElement("div");
   av.className = "avatar";
   paintAvatar(av, p.avatar, p.display_name || p.username);
-  av.onclick = () => { closeModal("friends-panel"); showProfile(p.username); };
+  av.onclick = () => showProfile(p.username);
 
   const info = document.createElement("div");
   info.className = "friend-info";
@@ -399,6 +407,14 @@ async function loadFriends() {
   fillList("blocked-list", data.blocked, "Nobody blocked.", (p) => [
     { label: "Unblock", cls: "ok", fn: () => friendAct("/api/unblock", p.username) },
   ]);
+
+  // Discord-style: treat all accepted friends as "online" for now
+  fillList("online-list", data.friends, "No one's around right now.", (p) => [
+    { label: "Message", cls: "ok", fn: () => openDM([me.username, p.username].sort().join("__"), p.display_name || p.username) },
+    { label: "Remove", fn: () => friendAct("/api/friends/remove", p.username) },
+  ]);
+  const oc = $("online-count"); if (oc) oc.textContent = data.friends.length;
+  const ac = $("all-count"); if (ac) ac.textContent = data.friends.length;
 }
 
 async function friendAct(endpoint, them) {
@@ -413,10 +429,7 @@ async function friendAct(endpoint, them) {
 
 ["bell-btn", "bell-btn-2"].forEach((id) => {
   const b = $(id);
-  if (b) b.onclick = () => {
-    loadFriends();
-    openModal("friends-panel");
-  };
+  if (b) b.onclick = () => { showFriendsPage(); setFriendsTab("pending"); };
 });
 
 /* ---------- settings ---------- */
@@ -672,6 +685,77 @@ if (dmSearch) {
   };
 }
 
+
+/* ---------- friends full page ---------- */
+function showFriendsPage() {
+  const app = document.querySelector("#app");
+  if (!app) return;
+  app.classList.add("home");
+  app.classList.remove("thread-open");
+  currentChannel = null;
+  currentDM = null;
+  document.querySelectorAll(".channel").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".dm-item").forEach((b) => b.classList.remove("active"));
+  loadFriends();
+}
+
+function setFriendsTab(tab) {
+  document.querySelectorAll(".ftab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".friends-pane").forEach((p) => p.classList.remove("active"));
+  const pane = $("pane-" + tab);
+  if (pane) pane.classList.add("active");
+}
+
+document.querySelectorAll(".ftab").forEach((b) => {
+  b.onclick = () => setFriendsTab(b.dataset.tab);
+});
+
+const friendsRowBtn = $("friends-row");
+if (friendsRowBtn) friendsRowBtn.onclick = () => { showFriendsPage(); setFriendsTab("online"); };
+
+const addFriendBtn = $("add-friend-btn");
+const addFriendInput = $("add-friend-input");
+async function sendFriendRequest() {
+  const them = (addFriendInput && addFriendInput.value || "").trim();
+  if (!them) return;
+  const res = await fetch("/api/friends/request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ me: me.username, them }),
+  });
+  const data = await res.json();
+  const msg = $("add-friend-msg");
+  if (!res.ok) {
+    if (msg) { msg.textContent = data.error || "Could not send request."; msg.className = "profile-msg err"; }
+    return;
+  }
+  if (msg) { msg.textContent = "Friend request sent to @" + them; msg.className = "profile-msg ok"; }
+  if (addFriendInput) addFriendInput.value = "";
+  await loadFriends();
+}
+if (addFriendBtn) addFriendBtn.onclick = sendFriendRequest;
+if (addFriendInput) addFriendInput.onkeydown = (e) => { if (e.key === "Enter") sendFriendRequest(); };
+
+const dmAddBtn = $("dm-add");
+if (dmAddBtn) {
+  dmAddBtn.onclick = async () => {
+    const them = prompt("Username to message:");
+    if (!them || !them.trim()) return;
+    const name = them.trim();
+    await openDM([me.username, name].sort().join("__"), name);
+  };
+}
+const dmSearchInput = $("dm-search-input");
+if (dmSearchInput) {
+  dmSearchInput.onkeydown = async (e) => {
+    if (e.key !== "Enter") return;
+    const name = dmSearchInput.value.trim();
+    if (!name) return;
+    await openDM([me.username, name].sort().join("__"), name);
+    dmSearchInput.value = "";
+  };
+}
+
 /* ---------- boot ---------- */
 
 if (!me.username) {
@@ -721,13 +805,20 @@ function initServerRail() {
       icon.classList.add("active");
       closeDmsDrawer();
       if (sid === "home") {
-        app.classList.add("home");
-        app.classList.remove("thread-open");
+        showFriendsPage();
+        setFriendsTab("online");
         return;
       }
       app.classList.remove("home");
+      app.classList.remove("thread-open");
       const first = document.querySelector('.channel[data-server="' + sid + '"]');
       if (first) first.click();
+      else {
+        channelNameEl.textContent = "pick a channel";
+        messagesEl.innerHTML = "";
+        inputEl.disabled = true;
+        sendEl.disabled = true;
+      }
     };
   });
 }

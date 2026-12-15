@@ -100,28 +100,50 @@
     </div>
   </div>
 
-  <!-- friends -->
-  <div id="friends-panel" class="modal">
-    <div class="modal-card">
-      <div class="settings-head">
-        <span>Friends</span>
-        <button class="modal-close" data-close="friends-panel">&times;</button>
+  <!-- friends full page (Discord-style) -->
+  <section id="friends-view" class="friends-view">
+    <header class="friends-top">
+      <div class="friends-title">Friends</div>
+      <nav class="friends-tabs">
+        <button class="ftab active" data-tab="online">Online</button>
+        <button class="ftab" data-tab="all">All</button>
+        <button class="ftab" data-tab="pending">Pending</button>
+        <button class="ftab" data-tab="blocked">Blocked</button>
+        <button class="ftab ftab-add" data-tab="add">Add Friend</button>
+      </nav>
+    </header>
+    <div class="friends-body">
+      <div class="friends-pane active" id="pane-online">
+        <div class="friends-section-label">Online — <span id="online-count">0</span></div>
+        <div class="friends-list" id="online-list"></div>
       </div>
-      <div class="settings-body">
-        <span class="settings-label">Requests</span>
-        <div class="friends-list" id="incoming-list"></div>
-
-        <span class="settings-label" style="margin-top:20px;">Your friends</span>
+      <div class="friends-pane" id="pane-all">
+        <div class="friends-section-label">All friends — <span id="all-count">0</span></div>
         <div class="friends-list" id="friends-list"></div>
-
-        <span class="settings-label" style="margin-top:20px;">Sent</span>
+      </div>
+      <div class="friends-pane" id="pane-pending">
+        <div class="friends-section-label">Incoming</div>
+        <div class="friends-list" id="incoming-list"></div>
+        <div class="friends-section-label" style="margin-top:16px;">Outgoing</div>
         <div class="friends-list" id="outgoing-list"></div>
-
-        <span class="settings-label" style="margin-top:20px;">Blocked</span>
+      </div>
+      <div class="friends-pane" id="pane-blocked">
+        <div class="friends-section-label">Blocked</div>
         <div class="friends-list" id="blocked-list"></div>
       </div>
+      <div class="friends-pane" id="pane-add">
+        <div class="add-friend-box">
+          <label>Add Friend</label>
+          <p class="add-friend-hint">You can add friends with their Pond username.</p>
+          <div class="add-friend-row">
+            <input id="add-friend-input" type="text" maxlength="24" placeholder="Enter a username" autocomplete="off">
+            <button id="add-friend-btn" class="btn-primary">Send Request</button>
+          </div>
+          <div id="add-friend-msg" class="profile-msg"></div>
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 
   <!-- settings -->
   <div id="settings" class="modal">
