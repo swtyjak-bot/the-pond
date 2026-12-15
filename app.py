@@ -20,6 +20,11 @@ app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 
+@app.before_request
+def _ensure_db():
+    init_db()
+
+
 ALLOWED = {"png", "jpg", "jpeg", "gif", "webp"}
 
 
