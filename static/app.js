@@ -92,7 +92,6 @@ document.querySelectorAll(".channel").forEach((btn) => {
   btn.onclick = () => {
     const id = Number(btn.dataset.id);
     if (window.innerWidth <= 700) closeDmsDrawer();
-    document.querySelector("#app").classList.remove("server-open");
     if (id === currentChannel) return;
 
     currentChannel = id;
